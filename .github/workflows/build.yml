@@ -1,0 +1,100 @@
+name: Build (Windows)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            agent/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies (panel + agent)
+        run: |
+          npm ci
+          npm --prefix agent ci
+
+      - name: Test agent (provider adapters)
+        run: node agent/test/providers.mjs
+
+      # Drives a real Chrome over CDP. Not blocking: it has only been run on Linux so far.
+      - name: Test agent (end to end, non-blocking)
+        continue-on-error: true
+        run: node agent/test/run.mjs
+
+      # Typechecks the panel and builds the app exe. No installer yet: the exe is
+      # packaged below together with the agent, so it works without relying on
+      # bundle resource globs.
+      - name: Build app (exe only)
+        run: npx tauri build --no-bundle
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $dest = "package/AI-Browser-Panel"
+          New-Item -ItemType Directory -Force "$dest/agent" | Out-Null
+          Copy-Item "src-tauri/target/release/ai-browser-panel.exe" $dest
+          Copy-Item agent/index.mjs, agent/package.json, agent/package-lock.json "$dest/agent"
+          Copy-Item agent/src "$dest/agent/src" -Recurse
+          npm --prefix "$dest/agent" ci --omit=dev
+          @"
+          AI Browser Panel (portable)
+
+          Requirements: Windows 10/11, WebView2 Runtime, Node.js 20 or newer on PATH.
+          Run ai-browser-panel.exe. Keep the agent folder next to it.
+          "@ | Set-Content "$dest/README.txt"
+          Compress-Archive -Path $dest -DestinationPath "AI-Browser-Panel-windows.zip" -Force
+
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Browser-Panel-windows
+          path: AI-Browser-Panel-windows.zip
+          compression-level: 0 # already a zip
+          if-no-files-found: error
+
+      # Installer (NSIS) with the agent bundled as a resource. Non-blocking because
+      # the resource globs in tauri.release.conf.json are unverified.
+      - name: Build installer (non-blocking)
+        id: installer
+        continue-on-error: true
+        run: npm run tauri:release
+
+      - name: Upload installer
+        if: steps.installer.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Browser-Panel-installer
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: warn
