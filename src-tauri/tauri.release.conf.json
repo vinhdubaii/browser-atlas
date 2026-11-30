@@ -1,10 +1,7 @@
 {
   "bundle": {
     "resources": {
-      "../agent/index.mjs": "agent/index.mjs",
-      "../agent/package.json": "agent/package.json",
-      "../agent/src/*": "agent/src/",
-      "../agent/node_modules/**/*": "agent/node_modules/"
+      "../staging": "./"
     }
   }
 }

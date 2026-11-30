@@ -9,8 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "tauri:release": "tauri build --config src-tauri/tauri.release.conf.json",
-    "agent:test": "node agent/test/run.mjs"
+    "tauri:release": "npm run stage && tauri build --config src-tauri/tauri.release.conf.json",
+    "agent:test": "node agent/test/run.mjs",
+    "stage": "node scripts/stage-release.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0"

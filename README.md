@@ -20,7 +20,8 @@ with a timestamp and a pending / success / failure / blocked status.
 
 - Windows 10 or 11 with the **WebView2 Runtime** (preinstalled on Windows 11)
 - **Rust** (stable) with the MSVC toolchain (Visual Studio Build Tools, "Desktop development with C++")
-- **Node.js 20+** on `PATH`. The agent runs as a Node child process.
+- **Node.js 20+** on `PATH` for development (`npm run setup`, `tauri dev`). Installed builds
+  ship their own Node.js and need nothing else.
 
 ## Run it
 
@@ -109,11 +110,25 @@ npm --prefix agent test
 npm run tauri:release
 ```
 
-`tauri.release.conf.json` bundles `agent/` as a resource (run `npm run setup` first so
-`agent/node_modules` exists). The installed app still needs **Node 20+ on PATH**.
-Shipping Node inside the installer (a sidecar via `bundle.externalBin`, or a single-file
-build of the agent) is the natural next step. `AGENT_ENTRY=<path to index.mjs>` overrides
-where the app looks for the agent.
+This first runs `scripts/stage-release.mjs`, which builds `./staging`:
+
+```
+staging/
+  agent/     index.mjs, src/, package.json, node_modules/ (production deps only)
+  runtime/   node.exe  (the Node.js that ran the script)
+```
+
+then runs `tauri build` with `src-tauri/tauri.release.conf.json`, which ships the whole
+`staging` folder as **one directory resource**. The installed app runs the agent with
+`runtime\node.exe` (falling back to `node` on PATH when there is no bundled runtime) and
+shows a clear message if `agent\node_modules` is missing. The installer is written to
+`src-tauri/target/release/bundle/nsis/`. Run the script with the Node version you want to
+ship; the installer grows by roughly 30-40 MB for it.
+
+Do not replace the directory entry with a glob such as `agent/node_modules/**/*`: Tauri
+copies glob matches flat into the target folder, which breaks Node's module resolution.
+
+`AGENT_ENTRY=<path to index.mjs>` overrides where the app looks for the agent.
 
 ## Version pinning
 

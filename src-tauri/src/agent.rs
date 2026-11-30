@@ -205,6 +205,20 @@ fn agent_entry(app: &AppHandle) -> Result<PathBuf, String> {
     )
 }
 
+/// The Node.js that runs the agent: the copy bundled with the app
+/// (`<resources>/runtime/node.exe`) if present, otherwise `node` from PATH
+/// (`tauri dev`, or a build made without the bundled runtime).
+fn node_program(app: &AppHandle) -> (PathBuf, bool) {
+    if let Ok(res) = app.path().resource_dir() {
+        let name = if cfg!(windows) { "node.exe" } else { "node" };
+        let bundled = res.join("runtime").join(name);
+        if bundled.exists() {
+            return (bundled, true);
+        }
+    }
+    (PathBuf::from("node"), false)
+}
+
 fn validate(cfg: &SessionConfig) -> Result<(), String> {
     if !["openai", "anthropic", "gemini"].contains(&cfg.provider.as_str()) {
         return Err("Unknown provider.".into());
@@ -238,15 +252,32 @@ pub async fn start_session(
 ) -> Result<(), String> {
     validate(&config)?;
     let entry = agent_entry(&app)?;
+    let agent_dir = entry
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    // Fail with a readable message instead of a Node stack trace in the log.
+    if !agent_dir
+        .join("node_modules")
+        .join("playwright-core")
+        .join("package.json")
+        .exists()
+    {
+        return Err(format!(
+            "The agent's dependencies are missing ({}). Run `npm run setup`, or reinstall the app.",
+            agent_dir.join("node_modules").display()
+        ));
+    }
+    let (node, node_is_bundled) = node_program(&app);
 
     let mut guard = state.session.lock().await;
     // Replacing a session drops the old one, which stops its process.
     *guard = None;
     let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
 
-    let mut cmd = Command::new("node");
+    let mut cmd = Command::new(&node);
     cmd.arg(&entry)
-        .current_dir(entry.parent().unwrap_or_else(|| Path::new(".")))
+        .current_dir(&agent_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -255,9 +286,14 @@ pub async fn start_session(
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
 
     let mut child = cmd.spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
+        if e.kind() == std::io::ErrorKind::NotFound && !node_is_bundled {
             "Node.js was not found on PATH. Install Node.js 20 or newer and restart the app."
                 .to_string()
+        } else if e.kind() == std::io::ErrorKind::NotFound {
+            format!(
+                "The bundled Node.js could not be started ({}).",
+                node.display()
+            )
         } else {
             format!("Could not start the agent: {e}")
         }
