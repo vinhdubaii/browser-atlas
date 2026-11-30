@@ -180,15 +180,38 @@ fn handle_agent_line(app: &AppHandle, line: &str) {
 // Spawning the agent
 // ---------------------------------------------------------------------------
 
+/// Remove the Windows verbatim prefix: `\\?\C:\x` -> `C:\x`, `\\?\UNC\srv\share` -> `\\srv\share`.
+fn strip_verbatim(s: &str) -> String {
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        s.to_string()
+    }
+}
+
+/// Tauri returns Windows resource paths in verbatim form (`\\?\C:\...`). Node.js cannot cope
+/// with them: used as the working directory they make its startup path resolution fail with
+/// `EISDIR: illegal operation on a directory, lstat 'C:'`, and as the script path they break
+/// module resolution. Every path handed to the Node process goes through here. No-op elsewhere.
+fn plain(p: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(strip_verbatim(&p.to_string_lossy()))
+    } else {
+        p
+    }
+}
+
 fn agent_entry(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os("AGENT_ENTRY") {
-        return Ok(PathBuf::from(p));
+        return Ok(plain(PathBuf::from(p)));
     }
     // Installed build: bundled resource.
     if let Ok(res) = app.path().resource_dir() {
         let p = res.join("agent").join("index.mjs");
         if p.exists() {
-            return Ok(p);
+            return Ok(plain(p));
         }
     }
     // `tauri dev`: the repo checkout.
@@ -197,7 +220,7 @@ fn agent_entry(app: &AppHandle) -> Result<PathBuf, String> {
         .join("agent")
         .join("index.mjs");
     if dev.exists() {
-        return Ok(dev);
+        return Ok(plain(dev));
     }
     Err(
         "Agent entry point not found. Run `npm run setup` in the project root, or set AGENT_ENTRY."
@@ -213,7 +236,7 @@ fn node_program(app: &AppHandle) -> (PathBuf, bool) {
         let name = if cfg!(windows) { "node.exe" } else { "node" };
         let bundled = res.join("runtime").join(name);
         if bundled.exists() {
-            return (bundled, true);
+            return (plain(bundled), true);
         }
     }
     (PathBuf::from("node"), false)
@@ -456,4 +479,32 @@ pub fn shutdown(app: &AppHandle) {
     tauri::async_runtime::block_on(async {
         *state.session.lock().await = None;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_verbatim;
+
+    #[test]
+    fn strips_verbatim_drive_paths() {
+        assert_eq!(
+            strip_verbatim(r"\\?\C:\Program Files\AI Browser Panel\agent\index.mjs"),
+            r"C:\Program Files\AI Browser Panel\agent\index.mjs"
+        );
+    }
+
+    #[test]
+    fn strips_verbatim_unc_paths() {
+        assert_eq!(
+            strip_verbatim(r"\\?\UNC\server\share\agent"),
+            r"\\server\share\agent"
+        );
+    }
+
+    #[test]
+    fn leaves_ordinary_paths_alone() {
+        for p in [r"C:\Users\me\agent", r"\\server\share", "/usr/lib/agent", "agent/index.mjs"] {
+            assert_eq!(strip_verbatim(p), p);
+        }
+    }
 }

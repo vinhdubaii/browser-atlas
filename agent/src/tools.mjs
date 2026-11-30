@@ -42,9 +42,14 @@ export const TOOLS = [
   {
     name: 'read_dom',
     description:
-      'Return a compact text snapshot of the current page: URL, title, visible text, and interactive elements with refs. Call this before clicking or typing.',
+      'Return a compact text snapshot of the current page: URL, title, the text currently in the viewport, and interactive elements with refs (in-view ones first). Custom controls built from div/span show up as role \"clickable\"; repeated ones such as \"Đ\"/\"S\" carry an \"in:\" hint with the text they belong to. Call this before clicking or typing.',
     parameters: obj({
       max_tokens: { type: 'integer', description: 'Approximate size budget. Default 3000, max 12000.' },
+      deep: {
+        type: 'boolean',
+        description:
+          'Also ask the browser which elements have JavaScript click handlers. Slower; use it when controls you expect to see are missing. Default false.',
+      },
     }),
   },
   {

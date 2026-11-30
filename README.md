@@ -55,6 +55,34 @@ Agent tools: `navigate`, `click`, `type`, `scroll`, `read_dom`, `get_links`, `go
 changed since it was issued. `get_links` marks links as new or visited, which is what
 makes "click every new link" work.
 
+### What `read_dom` can see
+
+Plenty of sites build their buttons from `div`/`span` and attach the click handler with
+`addEventListener`, which leaves no attribute to select on. `read_dom` therefore finds
+interactive elements in layers:
+
+1. Standard controls: `a[href]`, `button`, inputs, `[role=…]`, `[onclick]`, `[tabindex]`.
+2. **Custom controls** (`role "clickable"`): elements whose computed `cursor` is `pointer`,
+   keeping only the outermost one. A pointer container whose children are short peers
+   (`Đ` / `S`, tabs, a segmented control) is treated as a group and the children are listed.
+3. **Listener probe** (`read_dom` with `deep=true`, or automatically when fewer than 3
+   controls are in view): asks Chromium over CDP (`DOMDebugger.getEventListeners`) which
+   nearby elements have click-type listeners. It cannot see handlers delegated to a parent
+   (React); layer 2 covers those.
+
+Output is ordered for usefulness: controls in view, links in view, then the same two groups
+off screen (nearest first). Repeated links are collapsed (`+N identical`). Names that are
+tiny or repeated (`Đ`, `S`, `Edit`) get an `in:` hint with the text they belong to, so forty
+identical buttons can be told apart. The text excerpt is taken from the current viewport on
+long pages.
+
+`click` reports what visibly changed on the element (class, colour, `aria-*`, `checked`) or
+on the page, so the model can confirm a choice registered. If a floating widget covers the
+target, the click falls back to a click event dispatched on the element itself.
+
+Not covered yet: content inside `<iframe>` (read_dom only reports that one exists) and
+`<canvas>`-drawn UIs.
+
 Stdio protocol (newline-delimited JSON):
 
 - Rust → agent: `start` (carries the key), `prompt`, `confirm_response`, `stop`
@@ -73,7 +101,7 @@ is also exposed as a command. The agent's own entries go through the same emit f
   them to the `panel` webview only. Pages loaded in the browser webview can call nothing.
 - **Approval gate.** The agent pauses and the panel asks before: clicking or submitting
   something whose label or URL looks like buy / pay / delete / submit / send / log out /
-  cancel …, submitting a login or payment form, following a link off the target site,
+  cancel … (also the Vietnamese equivalents: nộp bài, thanh toán, xóa, gửi, đăng xuất …), submitting a login or payment form, following a link off the target site,
   or navigating off-site. No answer in 2 minutes counts as deny.
 - **Hard blocks.** Only `http(s)` navigation. `file:`, `javascript:`, `data:` etc. are
   refused without asking.
@@ -96,6 +124,7 @@ in argv, environment variables, logs or the panel DOM after submit.
 npm --prefix agent test
 ```
 
+- `agent/test/safety.mjs`: approval-gate wording rules, English and Vietnamese.
 - `agent/test/providers.mjs`: request/response shaping of the three adapters against
   local fake endpoints.
 - `agent/test/run.mjs`: starts a Chromium with a debugging port and a local test site,

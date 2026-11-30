@@ -139,7 +139,7 @@ export class Agent {
       case 'click': return `[${args.ref}]`;
       case 'type': return `[${args.ref}]`;
       case 'scroll': return `${args.direction ?? 'down'} ${args.amount ?? 600}px`;
-      case 'read_dom': return `up to ${args.max_tokens ?? 3000} tokens`;
+      case 'read_dom': return `up to ${args.max_tokens ?? 3000} tokens${args.deep ? ', deep' : ''}`;
       case 'get_links': return args.new_only === false ? 'all links' : 'new links';
       case 'wait': return `${args.ms ?? 0} ms`;
       case 'done': return trunc(args.result ?? '', 80);
@@ -191,8 +191,8 @@ export class Agent {
         content: await d.scroll(direction === 'up' ? 'up' : 'down', amount),
       }),
 
-      read_dom: async ({ max_tokens }) => ({
-        content: await d.readDom(max_tokens),
+      read_dom: async ({ max_tokens, deep }) => ({
+        content: await d.readDom(max_tokens, { deep: deep === true }),
         snapshot: true,
         detail: `${d.url}`,
       }),

@@ -5,6 +5,11 @@
 export const RISKY =
   /\b(buy|purchase|pay|payment|checkout|check out|place (?:the )?order|order now|delete|remove|erase|destroy|submit|confirm|send|publish|sign ?out|log ?out|unsubscribe|deactivate|close account|cancel|transfer|donate|subscribe|upgrade|book now|reserve)\b/i;
 
+// Vietnamese equivalents. \b only understands ASCII, so word edges are spelled out with
+// Unicode lookarounds; the text is NFC-normalised first because Vietnamese is often stored decomposed.
+export const RISKY_VI =
+  /(?<![\p{L}\p{N}])(nộp bài|nộp|thanh toán|mua ngay|mua|đặt hàng|đặt chỗ|xóa|xoá|gửi|xác nhận|đăng xuất|đăng ký|hủy|huỷ|hoàn tất|kết thúc|chuyển khoản|quyên góp|nâng cấp)(?![\p{L}\p{N}])/iu;
+
 export const isHttpUrl = (u) => {
   try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; }
 };
@@ -50,7 +55,8 @@ export function riskReason(d, base, { typing = false, submitting = false } = {})
   const submits = d.isSubmit || submitting;
   if (d.formHasPayment && submits) return 'Submits a form that asks for payment details.';
   if (d.formHasPassword && submits) return 'Submits a form with a password field (login or account change).';
-  const m = RISKY.exec(`${d.name} ${hrefHint(d.href)}`);
+  const label = `${d.name} ${hrefHint(d.href)}`;
+  const m = RISKY.exec(label) || RISKY_VI.exec(label.normalize('NFC'));
   if (m) return `Looks like a "${m[1].toLowerCase()}" action.`;
   if (d.href) {
     try {

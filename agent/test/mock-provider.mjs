@@ -63,6 +63,29 @@ export function createMockProvider() {
           if (k === 1) return t('read_dom');
           if (k === 2) return t('type', { ref: refFor(res[1].content, /textbox "Search"/), text: 'hello', submit: true });
           return done(last.content.slice(0, 120));
+        case 'quiz': {
+          // row b, answer Đ: found through the "in:" context, not by position
+          if (k === 0) return t('navigate', { url: `${home()}quiz` });
+          if (k === 1) return t('read_dom');
+          if (k === 2) return t('click', { ref: refFor(res[1].content, /clickable "Đ".*in: "b\)/) });
+          if (k === 3) return t('click', { ref: refFor(res[1].content, /clickable "S".*in: "d\)/) });
+          return done('quiz clicked');
+        }
+        case 'quiz-submit':
+          if (k === 0) return t('navigate', { url: `${home()}quiz` });
+          if (k === 1) return t('read_dom');
+          if (k === 2) return t('click', { ref: refFor(res[1].content, /"Nộp bài"/) });
+          return done(last.content.slice(0, 80));
+        case 'deep':
+          if (k === 0) return t('navigate', { url: `${home()}listener` });
+          if (k === 1) return t('read_dom', { deep: true });
+          if (k === 2) return t('click', { ref: refFor(res[1].content, /Mở rộng mục này/) });
+          return done(last.content.slice(0, 160));
+        case 'group':
+          if (k === 0) return t('navigate', { url: `${home()}group` });
+          if (k === 1) return t('read_dom');
+          if (k === 2) return t('click', { ref: refFor(res[1].content, /"Hard"/) });
+          return done(last.content.slice(0, 160));
         default:
           return { text: 'I do not know that test prompt.', toolCalls: [] };
       }

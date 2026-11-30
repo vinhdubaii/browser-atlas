@@ -138,6 +138,34 @@ try {
   r = await ask(a, 'search');
   check('type + Enter submits the form', finalById(r.slice, 'type').some((t) => t.status === 'success' && /search\?q=hello/.test(t.detail)), JSON.stringify(finalById(r.slice, 'type')));
 
+
+  // ---- scenario 4b: custom (span) controls --------------------------------------
+  r = await ask(a, 'quiz');
+  const quizReads = finalById(r.slice, 'read_dom');
+  const quizClicks = finalById(r.slice, 'click');
+  const quizDom = String(r.slice.filter((m) => m.type === 'log' && m.action === 'read_dom').map((m) => m.detail).join(''));
+  await sleep(300);
+  check('span controls: Đ/S buttons are listed (role clickable) despite 160 links above them',
+    quizClicks.length === 2 && quizClicks.every((c) => c.status === 'success'), JSON.stringify(quizClicks.map((c) => [c.target, c.status, c.detail])));
+  check('span controls: the right rows were chosen via the "in:" context',
+    site.hits.includes('quiz-b-Đ') && site.hits.includes('quiz-d-S') && !site.hits.some((h) => /^quiz-[ac]-/.test(h)), JSON.stringify(site.hits));
+  check('click result reports the visible change (class / colour), not just "Clicked"',
+    quizClicks.every((c) => /changed: .*(class \+on|background)/.test(c.detail)), JSON.stringify(quizClicks.map((c) => c.detail)));
+  check('quiz read_dom is not empty', quizReads.length === 1 && quizReads[0].status === 'success', quizDom.slice(0, 200));
+
+  r = await ask(a, 'quiz-submit', { onConfirm: () => false });
+  check('Vietnamese "Nộp bài" asks for approval before clicking', r.slice.some((m) => m.type === 'confirm' && /nộp bài/i.test(m.reason)) && !site.hits.includes('submit-exam'), JSON.stringify(site.hits));
+
+  r = await ask(a, 'group');
+  await sleep(300);
+  check('button group: children are targets, not the pointer container', site.hits.includes('seg-Hard'), JSON.stringify(site.hits));
+
+  r = await ask(a, 'deep');
+  await sleep(300);
+  const deepClicks = finalById(r.slice, 'click');
+  check('deep read_dom finds a control that only has a JS listener', site.hits.includes('listener-opened') && deepClicks.some((c) => c.status === 'success'), JSON.stringify([site.hits, deepClicks.map((c) => c.detail)]));
+  check('listener-only click reports the page change', deepClicks.some((c) => /changed: .*page content changed/.test(c.detail)), JSON.stringify(deepClicks.map((c) => c.detail)));
+
   // ---- scenario 5: stop ------------------------------------------------------
   const from = a.mark();
   a.send({ type: 'prompt', text: 'wait' });
@@ -174,7 +202,8 @@ try {
 } finally {
   chrome.kill();
   await site.close();
-  fs.rmSync(profile, { recursive: true, force: true });
+  await sleep(500);
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
 const failed = results.filter((x) => !x).length;
