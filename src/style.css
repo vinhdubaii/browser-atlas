@@ -77,6 +77,8 @@ input::placeholder, textarea::placeholder { color: #5b6a85; }
 /* setup */
 .setup { padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
 .setup h1 { font-size: 15px; margin: 0; }
+.setup > * { flex-shrink: 0; }
+.setup p { margin: 0; }
 .setup label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
 .setup details { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 .setup details[open] { display: flex; flex-direction: column; gap: 10px; }
@@ -84,7 +86,39 @@ input::placeholder, textarea::placeholder { color: #5b6a85; }
 .row { display: flex; gap: 8px; }
 .row > label { flex: 1; min-width: 0; }
 .muted { color: var(--muted); }
-.error { margin: 0; color: var(--bad); }
+.error { margin: 0; color: var(--bad); overflow-wrap: anywhere; }
+.setup h1 { overflow-wrap: anywhere; }
+.setup .note { font-size: 11px; }
+.session-form { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+
+/* the active profile's APIs */
+.api-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.api-list:empty { display: none; }
+.api {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 7px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+}
+.api-rank {
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11px; background: var(--surface-2); color: var(--muted);
+}
+.api-text { display: flex; flex-direction: column; min-width: 0; }
+.api-name { font-weight: 600; }
+.api-meta { color: var(--muted); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.api-actions { display: flex; gap: 2px; }
+.icon, .tab-tool {
+  font: inherit; cursor: pointer; background: none; color: var(--muted);
+  border: 1px solid transparent; border-radius: 5px; width: 24px; height: 24px; padding: 0;
+}
+.icon:hover, .tab-tool:hover { color: var(--text); border-color: var(--border); background: var(--surface-2); }
+.icon:disabled { opacity: .3; cursor: default; border-color: transparent; background: none; }
+.icon:focus-visible, .tab-tool:focus-visible, .tab-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.api-form {
+  display: flex; flex-direction: column; gap: 10px; padding: 10px;
+  border: 1px solid var(--accent); border-radius: var(--radius);
+}
+.api-form-title { font-weight: 600; }
+.buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* session */
 #session { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -140,3 +174,29 @@ input::placeholder, textarea::placeholder { color: #5b6a85; }
 /* composer */
 .composer { display: flex; gap: 8px; padding: 10px; align-items: flex-end; background: var(--surface); }
 .composer textarea { flex: 1; }
+
+/* ---------------------------------------------------------------- profile bar (bar.html) */
+.bar {
+  display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 10px;
+  background: var(--surface); border-top: 1px solid var(--border); white-space: nowrap; user-select: none;
+}
+.bar-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+/* Takes only the room it needs, so "+ New" follows the last profile; scrolls when full. */
+.tabs { display: flex; gap: 6px; flex: 0 1 auto; min-width: 0; overflow-x: auto; padding: 3px 0; scrollbar-width: none; }
+.tab {
+  display: flex; flex: none; align-items: center; gap: 2px; height: 30px; padding-right: 0;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
+}
+.tab.active { border-color: var(--accent); background: #0f2a3d; padding-right: 3px; }
+.tab[data-mode="delete"] { gap: 6px; padding: 0 3px 0 10px; }
+.tab-name {
+  display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 10px;
+  font: inherit; color: var(--text); background: none; border: 0; border-radius: 5px; cursor: pointer;
+}
+.tab-name[aria-disabled="true"] { opacity: .45; cursor: default; }
+.tab-label { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.tab-count { font-size: 11px; line-height: 16px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.tab-input { width: 220px; height: 100%; border-color: transparent; padding: 0 9px; user-select: text; }
+.bar-add { flex: none; }
+.bar-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: 12px; color: var(--muted); }
+.bar-note.error { color: var(--bad); }

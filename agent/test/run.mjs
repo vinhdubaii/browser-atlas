@@ -5,6 +5,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -65,7 +66,7 @@ function startAgent(extra = {}) {
     });
   };
   const config = {
-    provider: 'mock', apiKey: 'sk-test-secret-123456', targetUrl: `http://127.0.0.1:${site.port}/`,
+    apis: [{ provider: 'mock', apiKey: 'sk-test-secret-123456' }], targetUrl: `http://127.0.0.1:${site.port}/`,
     cdpPort, maxSteps: 40, maxMinutes: 5, ...extra,
   };
   send({ type: 'start', config });
@@ -96,6 +97,31 @@ const finalById = (slice, action) => {
   for (const m of logs(slice, action)) byId.set(m.id, m);
   return [...byId.values()];
 };
+
+/** OpenAI-compatible endpoint: the first key runs out after one reply. */
+async function startFakeLlm() {
+  const calls = [];
+  let firstKeyReplies = 1;
+  const server = http.createServer((req, res) => {
+    let data = '';
+    req.on('data', (c) => (data += c));
+    req.on('end', () => {
+      const key = String(req.headers.authorization).replace('Bearer ', '');
+      const messages = JSON.parse(data).messages;
+      calls.push({ key, roles: messages.map((m) => m.role).join() });
+      const reply = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+      if (key.endsWith('1111') && firstKeyReplies-- <= 0) {
+        // The error text echoes the key, as some servers do.
+        return reply(429, { error: { code: 'insufficient_quota', message: `Quota used up for ${key}` } });
+      }
+      // Script: look at the links, then (second key) pause once, then finish.
+      const [name, args] = [['get_links', {}], null, ['wait', { ms: 10 }], ['done', { result: 'fake task done' }]][calls.length - 1] ?? ['done', {}];
+      return reply(200, { choices: [{ message: { content: null, tool_calls: [{ id: `f${calls.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }] });
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { calls, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) };
+}
 
 try {
   // ---- scenario 1: connect + crawl -----------------------------------------
@@ -177,7 +203,7 @@ try {
   check('stop ends a running request quickly', !!stopped && Date.now() - t0 < 2500, `${Date.now() - t0}ms`);
 
   // ---- scenario 6: secrets never leak -----------------------------------------
-  check('API key never appears in any message', !JSON.stringify(a.msgs).includes(a.config.apiKey));
+  check('API key never appears in any message', !JSON.stringify(a.msgs).includes(a.config.apis[0].apiKey));
   check('stdout carried only protocol JSON', a.msgs.every((m) => m.type !== 'raw'));
 
   a.proc.kill();
@@ -188,6 +214,23 @@ try {
   r = await ask(b, 'loop');
   check('step limit stops the loop', r.slice.some((m) => m.type === 'chat' && /step limit/i.test(m.text)) && finalById(r.slice, 'get_links').length === 3, `${finalById(r.slice, 'get_links').length} get_links`);
   b.proc.kill();
+
+  // ---- scenario 7b: failover between real adapters, in the middle of a task -----
+  const llm = await startFakeLlm();
+  const keys = ['sk-first-key-aaaa1111', 'sk-second-key-bbbb2222'];
+  const d = startAgent({
+    apis: keys.map((apiKey) => ({ provider: 'openai', apiKey, model: 'fake-model', baseUrl: llm.url })),
+  });
+  await d.waitFor((m) => m.type === 'state' && m.state === 'ready');
+  r = await ask(d, 'look around');
+  const used = llm.calls.map((c) => c.key.slice(-4)).join();
+  check('failover: second API takes over when the first runs out', used === '1111,1111,2222,2222' && r.end.state === 'idle', `${used} ${r.end.state}`);
+  check('failover: the task continued without repeating the action', finalById(r.slice, 'get_links').length === 1 && r.slice.some((m) => m.type === 'chat' && /fake task done/.test(m.text)));
+  check('failover: the second API received the earlier tool result', llm.calls[2]?.roles === 'system,user,assistant,tool', llm.calls[2]?.roles);
+  check('failover: the switch is reported to the panel', finalById(r.slice, 'api').some((l) => l.status === 'failure' && /#1 openai fake-model ••••1111/.test(l.target)) && r.slice.some((m) => m.type === 'chat' && /Now using API #2/.test(m.text)));
+  check('failover: no key appears in any message', keys.every((k) => !JSON.stringify(d.msgs).includes(k)));
+  d.proc.kill();
+  await llm.close();
 
   // ---- scenario 8: stdin close ends the process ---------------------------------
   const c = startAgent();

@@ -10,6 +10,8 @@
 //! Rust -> agent (stdin):  start | prompt | confirm_response | stop
 //! agent -> Rust (stdout): log | chat | state | confirm
 //! Rust -> panel (events): agent-action | agent-chat | agent-state | agent-confirm
+//!
+//! The APIs a session uses come from the active profile (see profiles.rs).
 
 use std::{
     path::{Path, PathBuf},
@@ -27,7 +29,10 @@ use tokio::{
     sync::{mpsc, oneshot, Mutex},
 };
 
-use crate::layout::PANEL;
+use crate::{
+    layout::PANEL,
+    profiles::{self, Profiles},
+};
 
 const MAX_FIELD: usize = 2000;
 const MAX_PROMPT: usize = 8000;
@@ -36,12 +41,13 @@ const STATUSES: [&str; 5] = ["pending", "success", "failure", "blocked", "info"]
 pub struct AgentState {
     cdp_port: u16,
     generation: AtomicU64,
-    session: Mutex<Option<Session>>,
+    /// Profile changes lock this too (profiles.rs), so they cannot race a start.
+    pub(crate) session: Mutex<Option<Session>>,
 }
 
 /// Dropping a `Session` ends it: the stdin channel closes (the agent exits when
 /// stdin closes) and the kill signal fires.
-struct Session {
+pub(crate) struct Session {
     tx: mpsc::UnboundedSender<String>,
     _kill: oneshot::Sender<()>,
 }
@@ -56,15 +62,10 @@ impl AgentState {
     }
 }
 
-/// Deliberately no `Debug` derive: this struct holds the API key.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionConfig {
-    provider: String,
-    api_key: String,
     target_url: String,
-    model: Option<String>,
-    base_url: Option<String>,
     max_steps: Option<u32>,
     max_minutes: Option<u32>,
 }
@@ -243,26 +244,9 @@ fn node_program(app: &AppHandle) -> (PathBuf, bool) {
 }
 
 fn validate(cfg: &SessionConfig) -> Result<(), String> {
-    if !["openai", "anthropic", "gemini"].contains(&cfg.provider.as_str()) {
-        return Err("Unknown provider.".into());
-    }
-    let key = cfg.api_key.trim();
-    if key.is_empty() || key.len() > 512 {
-        return Err("Enter an API key.".into());
-    }
     let url = Url::parse(cfg.target_url.trim()).map_err(|_| "Target URL is not a valid URL.")?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return Err("Target URL must start with http:// or https://".into());
-    }
-    if cfg.provider != "anthropic" && cfg.model.as_deref().map_or(true, |m| m.trim().is_empty()) {
-        return Err("Enter a model id for this provider.".into());
-    }
-    if let Some(base) = cfg.base_url.as_deref().filter(|b| !b.trim().is_empty()) {
-        let u = Url::parse(base.trim()).map_err(|_| "Base URL is not a valid URL.")?;
-        let local = matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-        if !(u.scheme() == "https" || (u.scheme() == "http" && local)) {
-            return Err("Base URL must be https (http is allowed only for localhost).".into());
-        }
     }
     Ok(())
 }
@@ -294,8 +278,16 @@ pub async fn start_session(
     let (node, node_is_bundled) = node_program(&app);
 
     let mut guard = state.session.lock().await;
+    // Read under the session lock: the profile cannot change from here on.
+    let apis = {
+        let profiles = app.state::<Profiles>();
+        let mut store = profiles.store();
+        store.refresh();
+        store.active_apis()?
+    };
     // Replacing a session drops the old one, which stops its process.
     *guard = None;
+    profiles::publish(&app, false); // stays accurate if the new one fails to start
     let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
 
     let mut cmd = Command::new(&node);
@@ -380,14 +372,22 @@ pub async fn start_session(
         }
     });
 
-    // API key goes over stdin, never argv or the environment.
+    // API keys go over stdin, never argv or the environment.
+    let apis: Vec<Value> = apis
+        .into_iter()
+        .map(|(api, key)| {
+            json!({
+                "provider": api.provider,
+                "apiKey": key,
+                "model": Some(api.model).filter(|m| !m.is_empty()),
+                "baseUrl": Some(api.base_url).filter(|b| !b.is_empty()),
+            })
+        })
+        .collect();
     let start = json!({
         "type": "start",
         "config": {
-            "provider": config.provider,
-            "apiKey": config.api_key.trim(),
-            "model": config.model.as_deref().map(str::trim).filter(|m| !m.is_empty()),
-            "baseUrl": config.base_url.as_deref().map(str::trim).filter(|b| !b.is_empty()),
+            "apis": apis,
             "targetUrl": config.target_url.trim(),
             "cdpPort": state.cdp_port,
             "maxSteps": config.max_steps.unwrap_or(40).clamp(1, 500),
@@ -399,6 +399,7 @@ pub async fn start_session(
         .map_err(|_| "agent process ended immediately")?;
 
     *guard = Some(Session { tx, _kill: kill_tx });
+    profiles::publish(&app, true);
     Ok(())
 }
 
@@ -451,9 +452,11 @@ pub async fn stop_agent(state: State<'_, AgentState>) -> Result<(), String> {
 
 /// Close the session and kill the agent process.
 #[tauri::command]
-pub async fn end_session(state: State<'_, AgentState>) -> Result<(), String> {
+pub async fn end_session(app: AppHandle, state: State<'_, AgentState>) -> Result<(), String> {
     state.generation.fetch_add(1, Ordering::SeqCst);
-    *state.session.lock().await = None;
+    let mut session = state.session.lock().await;
+    *session = None;
+    profiles::publish(&app, false);
     Ok(())
 }
 

@@ -6,7 +6,7 @@
   "description": "Planner process: connects to the browser webview over CDP and runs the LLM tool loop.",
   "main": "index.mjs",
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node test/providers.mjs && node test/safety.mjs && node test/run.mjs" },
+  "scripts": { "test": "node test/providers.mjs && node test/pool.mjs && node test/safety.mjs && node test/run.mjs" },
   "dependencies": {
     "playwright-core": "1.65.1"
   }

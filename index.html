@@ -12,49 +12,66 @@
       <div class="top-right">
         <span id="state" class="pill" data-state="setup">Setup</span>
         <button id="btn-stop" class="btn danger small" type="button" hidden>Stop</button>
-        <button id="btn-settings" class="btn ghost small" type="button" hidden title="Change provider, key or URL">Settings</button>
+        <button id="btn-settings" class="btn ghost small" type="button" hidden title="End the session to change the profile, APIs or URL">Settings</button>
       </div>
     </header>
 
-    <form id="setup" class="setup" autocomplete="off">
-      <h1>Connect an AI provider</h1>
-      <p class="muted">Your key is kept in memory for this session only. It goes to the local agent process and to the provider you pick, nowhere else.</p>
+    <div id="setup" class="setup">
+      <h1 id="profile-title">Profile</h1>
+      <p class="muted">APIs are used from top to bottom. When one runs out, the next takes over, and a higher one returns once it recovers. Switch profiles in the bar below.</p>
+      <p id="profile-warning" class="error" role="alert" hidden></p>
 
-      <label>Provider
-        <select id="provider">
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">OpenAI</option>
-          <option value="gemini">Google Gemini</option>
-        </select>
-      </label>
-      <label>API key
-        <input id="api-key" type="password" autocomplete="off" spellcheck="false" required />
-      </label>
-      <label>Target URL
-        <input id="target-url" type="url" placeholder="https://example.com" spellcheck="false" required />
-      </label>
+      <ol id="api-list" class="api-list"></ol>
+      <p id="api-empty" class="muted api-empty" hidden>This profile has no API yet.</p>
+      <button id="btn-add-api" class="btn ghost" type="button">+ Add API</button>
 
-      <details>
-        <summary>Advanced</summary>
+      <form id="api-form" class="api-form" autocomplete="off" hidden>
+        <div id="api-form-title" class="api-form-title">Add API</div>
+        <label>Provider
+          <select id="provider">
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Google Gemini</option>
+          </select>
+        </label>
+        <label>API key
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" />
+        </label>
         <label>Model
           <input id="model" type="text" spellcheck="false" />
         </label>
         <label>Base URL <span class="muted">(optional, OpenAI-compatible endpoints)</span>
           <input id="base-url" type="url" spellcheck="false" placeholder="https://api.openai.com/v1" />
         </label>
-        <div class="row">
-          <label>Max steps
-            <input id="max-steps" type="number" min="1" max="500" value="40" />
-          </label>
-          <label>Max minutes
-            <input id="max-minutes" type="number" min="1" max="120" value="10" />
-          </label>
+        <p id="api-error" class="error" role="alert" hidden></p>
+        <div class="buttons">
+          <button id="btn-cancel-api" class="btn ghost" type="button">Cancel</button>
+          <button id="btn-save-api" class="btn primary" type="submit">Save API</button>
         </div>
-      </details>
+      </form>
+      <p class="muted note">Keys are saved in Windows Credential Manager. Each goes only to the local agent process and to its own provider.</p>
 
-      <p id="setup-error" class="error" role="alert" hidden></p>
-      <button id="btn-start" class="btn primary" type="submit">Start session</button>
-    </form>
+      <form id="session-form" class="session-form" autocomplete="off">
+        <label>Target URL
+          <input id="target-url" type="url" placeholder="https://example.com" spellcheck="false" required />
+        </label>
+
+        <details>
+          <summary>Advanced</summary>
+          <div class="row">
+            <label>Max steps
+              <input id="max-steps" type="number" min="1" max="500" value="40" />
+            </label>
+            <label>Max minutes
+              <input id="max-minutes" type="number" min="1" max="120" value="10" />
+            </label>
+          </div>
+        </details>
+
+        <p id="setup-error" class="error" role="alert" hidden></p>
+        <button id="btn-start" class="btn primary" type="submit" disabled>Start session</button>
+      </form>
+    </div>
 
     <main id="session" hidden>
       <section class="pane chat-pane">

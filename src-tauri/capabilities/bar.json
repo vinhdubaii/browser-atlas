@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "bar",
+  "description": "Granted to the bottom profile bar: it can list and manage profiles, nothing else. It cannot start the agent or change API keys.",
+  "webviews": ["bar"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-profiles",
+    "allow-create-profile",
+    "allow-rename-profile",
+    "allow-select-profile",
+    "allow-delete-profile"
+  ]
+}

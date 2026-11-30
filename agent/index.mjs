@@ -1,10 +1,11 @@
 // Agent process entry point. Started by the Tauri backend (src-tauri/src/agent.rs).
-// Speaks newline-delimited JSON on stdin/stdout. The API key arrives in the first
-// `start` message and is never written to argv, the environment or the logs.
+// Speaks newline-delimited JSON on stdin/stdout. The API keys arrive in the first
+// `start` message and are never written to argv, the environment or the logs.
 
 import readline from 'node:readline';
 import { Agent } from './src/agent.mjs';
 import { BrowserDriver } from './src/browser.mjs';
+import { apiLabel, createPool } from './src/pool.mjs';
 import {
   answerConfirm, chat, denyAllConfirms, logAction, setState,
 } from './src/protocol.mjs';
@@ -14,18 +15,48 @@ import { errMessage, redact } from './src/util.mjs';
 // stdout is the protocol channel; make stray console output harmless.
 console.log = console.info = console.warn = (...a) => console.error(...a);
 
-let secret = '';
+let secrets = [];
 let session = null; // { agent, config }
 let run = null; // { controller, timer } while a request is running
 let queue = Promise.resolve();
 
-const safe = (e) => redact(errMessage(e), secret);
+const safe = (e) => redact(errMessage(e), secrets);
+
+/** Tell the user whenever the pool changes which API is doing the work. */
+function reportPool(event) {
+  switch (event.type) {
+    case 'failed':
+      logAction('api', event.label, 'failure', { detail: redact(event.detail, secrets) });
+      break;
+    case 'waiting':
+      logAction('api', 'rate limit', 'info', { detail: `No other API is free. Waiting ${Math.ceil(event.ms / 1000)}s.` });
+      break;
+    case 'using':
+      logAction('api', event.label, 'success', { detail: event.back ? 'Back to a higher-priority API.' : 'Switched to this API.' });
+      chat('system', `Now using API ${event.label}.`);
+      break;
+    default:
+      break;
+  }
+}
+
+async function createMember(api, index) {
+  const label = apiLabel(api, index);
+  if (api.provider === 'mock') {
+    // Test hook for agent/test/run.mjs only; refused unless explicitly enabled.
+    if (process.env.AGENT_ALLOW_MOCK !== '1') throw new Error('Unknown provider "mock".');
+    return { label, provider: (await import('./test/mock-provider.mjs')).createMockProvider() };
+  }
+  return { label, provider: createProvider(api) };
+}
 
 async function start(cfg) {
   denyAllConfirms();
   run?.controller.abort('stop');
   session = null;
-  secret = String(cfg.apiKey ?? '');
+  const apis = (Array.isArray(cfg.apis) ? cfg.apis : []).map((a) => ({ ...a, apiKey: String(a?.apiKey ?? '') }));
+  secrets = apis.map((a) => a.apiKey);
+  if (!apis.length) throw new Error('The profile has no API.');
 
   const config = {
     targetUrl: String(cfg.targetUrl),
@@ -33,14 +64,9 @@ async function start(cfg) {
     maxMinutes: Math.max(1, Math.min(Number(cfg.maxMinutes) || 10, 120)),
   };
 
-  let provider;
-  if (cfg.provider === 'mock') {
-    // Test hook for agent/test/run.mjs only; refused unless explicitly enabled.
-    if (process.env.AGENT_ALLOW_MOCK !== '1') throw new Error('Unknown provider "mock".');
-    provider = (await import('./test/mock-provider.mjs')).createMockProvider();
-  } else {
-    provider = createProvider({ provider: cfg.provider, apiKey: secret, model: cfg.model, baseUrl: cfg.baseUrl });
-  }
+  const members = [];
+  for (const [i, api] of apis.entries()) members.push(await createMember(api, i));
+  const provider = createPool(members, { onEvent: reportPool });
 
   const driver = new BrowserDriver({ cdpPort: Number(cfg.cdpPort), targetUrl: config.targetUrl });
 

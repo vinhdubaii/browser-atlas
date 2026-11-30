@@ -37,10 +37,12 @@ export function safeJson(text, fallback) {
   try { return JSON.parse(text); } catch { return fallback; }
 }
 
-/** Remove a secret from text before it is logged or shown. */
-export function redact(text, secret) {
+/** Remove one secret, or several, from text before it is logged or shown. */
+export function redact(text, secrets) {
   let s = String(text ?? '');
-  if (secret && secret.length >= 6) s = s.split(secret).join('***');
+  // Longest first, so a key that contains another one is removed whole.
+  const list = [secrets].flat().filter((x) => x && x.length >= 6).sort((a, b) => b.length - a.length);
+  for (const secret of list) s = s.split(secret).join('***');
   return s;
 }
 

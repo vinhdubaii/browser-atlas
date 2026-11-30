@@ -3,6 +3,7 @@
 
 mod agent;
 mod layout;
+mod profiles;
 
 use tauri::Manager;
 
@@ -13,6 +14,7 @@ fn main() {
             // DevTools endpoint (avoids clashing with a Chrome on 9222).
             let cdp_port = layout::pick_free_port()?;
             app.manage(agent::AgentState::new(cdp_port));
+            app.manage(profiles::Profiles::load(app.path().app_config_dir()?));
             layout::build(app, cdp_port)?;
             Ok(())
         })
@@ -23,6 +25,14 @@ fn main() {
             agent::stop_agent,
             agent::end_session,
             agent::log_agent_action,
+            profiles::get_profiles,
+            profiles::create_profile,
+            profiles::rename_profile,
+            profiles::select_profile,
+            profiles::delete_profile,
+            profiles::save_api,
+            profiles::delete_api,
+            profiles::move_api,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the application")

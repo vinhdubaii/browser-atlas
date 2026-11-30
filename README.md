@@ -1,17 +1,21 @@
 # AI Browser Panel
 
-A Tauri v2 desktop app (Windows 10/11) with two webviews in one window:
+A Tauri v2 desktop app (Windows 10/11) with three webviews in one window:
 
 ```
 ┌───────────────────────────────────────┬──────────────────┐
 │  "browser" webview  (~75%)            │  "panel" (~25%)  │
-│  the target site, driven by the AI    │  chat            │
-│  agent over the Chrome DevTools       │  live action log │
-│  Protocol (WebView2 is Chromium)      │  approvals       │
-└───────────────────────────────────────┴──────────────────┘
+│  the target site, driven by the AI    │  profile's APIs  │
+│  agent over the Chrome DevTools       │  chat            │
+│  Protocol (WebView2 is Chromium)      │  live action log │
+│                                       │  approvals       │
+├───────────────────────────────────────┴──────────────────┤
+│  "bar": profiles                                         │
+└──────────────────────────────────────────────────────────┘
 ```
 
-On launch the panel asks for an AI provider, API key and target URL. You then type a
+Pick a profile in the bottom bar, give it one or more AI APIs and a target URL, and start
+a session. You then type a
 request such as *"automatically browse this entire site and click every new link you
 find"*. The agent plans, acts on the left webview, and streams each step to the panel
 with a timestamp and a pending / success / failure / blocked status.
@@ -30,24 +34,56 @@ npm run setup        # installs the panel and the agent dependencies
 npm run tauri dev
 ```
 
-Then enter the provider, key and URL, press **Start session**, and send a prompt.
+Then add an API (provider, key, model) to the profile, enter the target URL, press
+**Start session**, and send a prompt.
 
 - **Anthropic** has a default model (`claude-sonnet-5-5`).
-- **OpenAI** and **Gemini** require you to type a model id under *Advanced*. Pick any
+- **OpenAI** and **Gemini** require a model id. Pick any
   tool-calling model your account has. Nothing is hard-coded because model ids change.
 - *Base URL* lets you point the OpenAI adapter at an OpenAI-compatible endpoint
   (https only, or http for localhost).
-- The API key is asked for on every launch and is never saved. Provider, URL, model and
-  limits are remembered.
+- Profiles, their APIs and keys are saved. The target URL and limits are remembered.
+
+## Profiles and failover
+
+The bottom bar holds the profiles (no limit on how many). Click one to use it,
+double-click to rename it (or F2, or the pencil), **+ New** to add one, **×** to delete
+the active one. A profile holds any number of APIs, and the same provider and model may
+appear several times with different keys. Switching profiles and editing APIs is locked
+while a session runs; press **Settings** in the panel first.
+
+APIs are used in list order (↑ ↓ to change it). Every model request starts at the top, so
+an API that has recovered takes over again by itself.
+
+| What went wrong | What happens |
+|---|---|
+| Rate limit (429) | Next API. The first rests for the delay the provider asked for, otherwise 20 s doubling to 60 s. |
+| Quota, credit or spend limit used up | Next API. Checked again after 15 minutes, or later if the provider says so. |
+| Access denied (403) | Next API. Checked again after 15 minutes. |
+| Key rejected (401), unknown model | Next API. Not used again in this session. |
+| 5xx, network error, no answer in 120 s | Next API after the retries (none after a timeout). Back after 30 s. |
+| Any other rejected request (400) | No switch: the error is shown. |
+| Everything rate limited | Waits for the first to recover (at most 65 s, three times). |
+| Nothing available | The run stops and lists each API with its reason. |
+
+The conversation is held by the agent, not by an API, so a failed request is simply sent
+to the next one and no browser action is repeated. Switches appear in the chat and the
+action log. Handing a task to a Gemini model part-way uses Google's placeholder thought
+signature for the earlier steps.
+
+Provider limits are usually per account or project, not per key. **Gemini counts them per
+project**, so several keys of one project run out together.
 
 ## How it works
 
 | Piece | Where | Job |
 |---|---|---|
-| Layout | `src-tauri/src/layout.rs` | One window, two webviews via `Window::add_child` (unstable API, isolated in this file). 75/25 split with a 320 px minimum panel, kept on resize. |
+| Layout | `src-tauri/src/layout.rs` | One window, three webviews via `Window::add_child` (unstable API, isolated in this file). 75/25 split with a 320 px minimum panel above a 44 px bar, kept on resize. |
+| Profiles | `src-tauri/src/profiles.rs` | `profiles.json` in the app config folder, keys in Windows Credential Manager. Emits `profiles-changed` to the panel and the bar. |
 | Event router | `src-tauri/src/agent.rs` | Spawns the agent, speaks JSON lines over stdio, forwards everything to the panel only with `emit_to("panel", …)`. |
-| Panel UI | `src/`, `index.html` | Setup form, chat, action log, approval banner. Listens for `agent-action`, `agent-chat`, `agent-state`, `agent-confirm`. |
-| Agent | `agent/` | Node process. Attaches to the browser webview with `playwright-core` over CDP and runs the ReAct loop. |
+| Panel UI | `src/main.ts`, `index.html` | The profile's APIs, session form, chat, action log, approval banner. Listens for `agent-action`, `agent-chat`, `agent-state`, `agent-confirm`. |
+| Profile bar | `src/bar.ts`, `bar.html` | Select, add, rename, delete profiles. |
+| Agent | `agent/` | Node process. Attaches to the browser webview with `playwright-core` over CDP and runs the ReAct loop. Failover is in `agent/src/pool.mjs`. |
 
 Agent tools: `navigate`, `click`, `type`, `scroll`, `read_dom`, `get_links`, `go_back`,
 `wait`, `done`. `read_dom` and `get_links` hand out numeric **refs** to elements;
@@ -85,7 +121,7 @@ Not covered yet: content inside `<iframe>` (read_dom only reports that one exist
 
 Stdio protocol (newline-delimited JSON):
 
-- Rust → agent: `start` (carries the key), `prompt`, `confirm_response`, `stop`
+- Rust → agent: `start` (carries the profile's APIs and keys), `prompt`, `confirm_response`, `stop`
 - agent → Rust: `log` (same `id` updates an entry in place), `chat`, `state`, `confirm`
 
 `log_agent_action` (action, target, status → timestamp → `emit_to("panel", "agent-action", …)`)
@@ -96,9 +132,10 @@ is also exposed as a command. The agent's own entries go through the same emit f
 - **Per-webview isolation.** The browser webview has its own WebView2 profile, wiped on
   every launch (set `AGENT_KEEP_PROFILE=1` to keep it). Only it exposes a DevTools
   port, on loopback with a random port each launch, so the agent cannot reach the panel
-  (which holds the key).
-- **Tauri ACL.** Commands are declared in `build.rs`; `capabilities/panel.json` grants
-  them to the `panel` webview only. Pages loaded in the browser webview can call nothing.
+  or the bar (which manage the keys).
+- **Tauri ACL.** Commands are declared in `build.rs`; `capabilities/` grants them to the
+  `panel` and `bar` webviews only (the bar can only manage profiles). Pages loaded in the
+  browser webview can call nothing.
 - **Approval gate.** The agent pauses and the panel asks before: clicking or submitting
   something whose label or URL looks like buy / pay / delete / submit / send / log out /
   cancel … (also the Vietnamese equivalents: nộp bài, thanh toán, xóa, gửi, đăng xuất …), submitting a login or payment form, following a link off the target site,
@@ -115,22 +152,32 @@ The gate looks at element text supplied by the page itself, so a hostile page ca
 dangerous button innocently. Treat it as a guard rail, not a sandbox. Use test accounts
 for anything that matters.
 
-The API key travels only: panel → Rust (IPC) → agent (stdin) → provider. It is never put
-in argv, environment variables, logs or the panel DOM after submit.
+A key is typed in the panel, passed to Rust once and saved in Windows Credential Manager
+(entries ending in `.AI Browser Panel`). It is never sent back to a webview, which sees
+only the last four characters. For a session it travels Rust → agent (stdin) → its own
+provider, and is never put in argv, environment variables or logs. Changing an API's
+provider or base URL requires typing the key again. Other programs running as your
+Windows user can read Credential Manager entries.
 
 ## Tests
 
 ```powershell
 npm --prefix agent test
+cd src-tauri; cargo test                  # profile storage
+cargo test -- --include-ignored           # also writes to Windows Credential Manager
 ```
+
+`cargo test` needs the UI built once (`npm run build`).
 
 - `agent/test/safety.mjs`: approval-gate wording rules, English and Vietnamese.
 - `agent/test/providers.mjs`: request/response shaping of the three adapters against
-  local fake endpoints.
+  local fake endpoints, and how their errors are classified.
+- `agent/test/pool.mjs`: the failover rules, with a fake clock.
 - `agent/test/run.mjs`: starts a Chromium with a debugging port and a local test site,
   plays the Rust side of the protocol with a scripted model, and checks crawling,
   `_blank` links, the approval gate (deny and approve), off-site and `file:` navigation,
-  stale refs, typing, Stop, the step limit, and that the key never appears in output.
+  stale refs, typing, Stop, the step limit, failover in the middle of a task, and that
+  no key appears in output.
   Set `CHROME` to a browser path if it isn't found automatically.
 
 ## Release build

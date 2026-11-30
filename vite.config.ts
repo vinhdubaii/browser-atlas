@@ -11,5 +11,7 @@ export default defineConfig({
   build: {
     target: "chrome105", // WebView2 is Chromium-based
     sourcemap: false,
+    // Two pages: the side panel and the bottom profile bar.
+    rolldownOptions: { input: ["index.html", "bar.html"] },
   },
 });

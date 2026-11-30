@@ -11,6 +11,10 @@
     "allow-confirm-action",
     "allow-stop-agent",
     "allow-end-session",
-    "allow-log-agent-action"
+    "allow-log-agent-action",
+    "allow-get-profiles",
+    "allow-save-api",
+    "allow-delete-api",
+    "allow-move-api"
   ]
 }

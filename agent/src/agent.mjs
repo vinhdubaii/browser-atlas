@@ -56,8 +56,10 @@ export class Agent {
         turn = await this.provider.generate({ system: this.system, history: this.history, tools: TOOLS, signal });
       } catch (e) {
         if (signal.aborted) return this.#aborted(signal);
-        logAction('llm', 'model request', 'failure', { detail: errMessage(e) });
-        chat('system', `The model request failed: ${errMessage(e)}`);
+        // Provider messages can list several APIs, one per line: keep them whole.
+        const why = e?.name === 'ProviderError' ? e.message : errMessage(e);
+        logAction('llm', 'model request', 'failure', { detail: why });
+        chat('system', `The model request failed: ${why}`);
         return 'error';
       }
 
