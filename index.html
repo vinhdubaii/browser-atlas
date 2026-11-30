@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Panel</title>
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><span>Agent Panel</span></div>
+      <div class="top-right">
+        <span id="state" class="pill" data-state="setup">Setup</span>
+        <button id="btn-stop" class="btn danger small" type="button" hidden>Stop</button>
+        <button id="btn-settings" class="btn ghost small" type="button" hidden title="Change provider, key or URL">Settings</button>
+      </div>
+    </header>
+
+    <form id="setup" class="setup" autocomplete="off">
+      <h1>Connect an AI provider</h1>
+      <p class="muted">Your key is kept in memory for this session only. It goes to the local agent process and to the provider you pick, nowhere else.</p>
+
+      <label>Provider
+        <select id="provider">
+          <option value="anthropic">Anthropic</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+      </label>
+      <label>API key
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false" required />
+      </label>
+      <label>Target URL
+        <input id="target-url" type="url" placeholder="https://example.com" spellcheck="false" required />
+      </label>
+
+      <details>
+        <summary>Advanced</summary>
+        <label>Model
+          <input id="model" type="text" spellcheck="false" />
+        </label>
+        <label>Base URL <span class="muted">(optional, OpenAI-compatible endpoints)</span>
+          <input id="base-url" type="url" spellcheck="false" placeholder="https://api.openai.com/v1" />
+        </label>
+        <div class="row">
+          <label>Max steps
+            <input id="max-steps" type="number" min="1" max="500" value="40" />
+          </label>
+          <label>Max minutes
+            <input id="max-minutes" type="number" min="1" max="120" value="10" />
+          </label>
+        </div>
+      </details>
+
+      <p id="setup-error" class="error" role="alert" hidden></p>
+      <button id="btn-start" class="btn primary" type="submit">Start session</button>
+    </form>
+
+    <main id="session" hidden>
+      <section class="pane chat-pane">
+        <div id="chat" class="scroll" aria-live="polite"></div>
+      </section>
+
+      <section class="pane log-pane">
+        <div class="pane-head">
+          <span>Action log</span>
+          <span id="log-count" class="muted">0</span>
+          <button id="btn-clear-log" class="link" type="button">Clear</button>
+        </div>
+        <div id="log" class="scroll mono"></div>
+      </section>
+
+      <div id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-title" hidden>
+        <div id="confirm-title" class="confirm-title">Approve this action?</div>
+        <div id="confirm-what" class="mono confirm-what"></div>
+        <div id="confirm-why" class="muted"></div>
+        <div class="confirm-buttons">
+          <button id="btn-deny" class="btn ghost" type="button">Deny</button>
+          <button id="btn-approve" class="btn primary" type="button">Approve</button>
+        </div>
+      </div>
+
+      <form id="prompt-form" class="composer">
+        <textarea id="prompt" rows="2" placeholder="e.g. Browse this entire site and click every new link you find"></textarea>
+        <button id="btn-send" class="btn primary" type="submit">Send</button>
+      </form>
+    </main>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

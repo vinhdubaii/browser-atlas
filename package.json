@@ -1,0 +1,23 @@
+{
+  "name": "ai-browser-panel",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "setup": "npm install && npm --prefix agent install",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:release": "tauri build --config src-tauri/tauri.release.conf.json",
+    "agent:test": "node agent/test/run.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

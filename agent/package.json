@@ -1,0 +1,13 @@
+{
+  "name": "ai-browser-panel-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Planner process: connects to the browser webview over CDP and runs the LLM tool loop.",
+  "main": "index.mjs",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node test/providers.mjs && node test/run.mjs" },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

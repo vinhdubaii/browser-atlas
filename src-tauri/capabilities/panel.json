@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "panel",
+  "description": "Granted to the control-panel webview ONLY. The browser webview (which loads arbitrary websites) has no capability, so it cannot call any command or listen to any event.",
+  "webviews": ["panel"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-start-session",
+    "allow-send-prompt",
+    "allow-confirm-action",
+    "allow-stop-agent",
+    "allow-end-session",
+    "allow-log-agent-action"
+  ]
+}
