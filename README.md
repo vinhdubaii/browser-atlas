@@ -47,12 +47,12 @@ Then add an API (provider, key, model) to the profile, enter the target URL, pre
 ## Profiles and failover
 
 The bottom bar holds the profiles (no limit on how many). Click one to use it,
-double-click to rename it (or F2, or the pencil), **+ New** to add one, **×** to delete
+double-click to rename it (or F2, or **edit**), **+ New** to add one, **del** to delete
 the active one. A profile holds any number of APIs, and the same provider and model may
 appear several times with different keys. Switching profiles and editing APIs is locked
 while a session runs; press **Settings** in the panel first.
 
-APIs are used in list order (↑ ↓ to change it). Every model request starts at the top, so
+APIs are used in list order (**up** / **down** to change it). Every model request starts at the top, so
 an API that has recovered takes over again by itself.
 
 | What went wrong | What happens |
@@ -73,6 +73,13 @@ signature for the earlier steps.
 
 Provider limits are usually per account or project, not per key. **Gemini counts them per
 project**, so several keys of one project run out together.
+
+## Look
+
+The panel, the bar and the idle page are styled as a pixel terminal on pure black
+(`src/style.css`). The font is [VT323](https://fonts.google.com/specimen/VT323), which
+covers Vietnamese; it ships in `public/fonts/` under the SIL Open Font License, so
+nothing is loaded from the network. Sites opened by the agent are not restyled.
 
 ## How it works
 

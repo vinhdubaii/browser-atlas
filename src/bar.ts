@@ -1,7 +1,7 @@
 // The bar along the bottom of the window: the profiles and their names.
 //   click        use that profile
-//   double click rename it (also F2, or the pencil on the active one)
-//   ×            delete the active one, after confirming
+//   double click rename it (also F2, or "edit" on the active one)
+//   del          delete the active one, after confirming
 
 import "./style.css";
 import { invoke } from "@tauri-apps/api/core";
@@ -17,7 +17,7 @@ const tabsEl = $<HTMLElement>("tabs");
 const addBtn = $<HTMLButtonElement>("btn-new-profile");
 const noteEl = $<HTMLElement>("bar-note");
 
-const LOCKED_NOTE = "Session running. Press Settings in the panel to change profiles.";
+const LOCKED_NOTE = "Session running: press Settings to change profiles.";
 const MAX_NAME = 60;
 
 let snapshot: Snapshot | null = null;
@@ -148,9 +148,9 @@ function fillTab(tab: HTMLElement, profile: Profile, s: Snapshot): void {
 
   while (name.nextSibling) name.nextSibling.remove();
   if (active) {
-    tab.append(button("✎", "tab-tool", "Rename profile", () => startEditing(profile.id, "rename")));
+    tab.append(button("edit", "tab-tool", "Rename profile", () => startEditing(profile.id, "rename")));
     if (!s.locked && s.profiles.length > 1) {
-      tab.append(button("×", "tab-tool", "Delete profile", () => startEditing(profile.id, "delete")));
+      tab.append(button("del", "tab-tool", "Delete profile", () => startEditing(profile.id, "delete")));
     }
   }
 }

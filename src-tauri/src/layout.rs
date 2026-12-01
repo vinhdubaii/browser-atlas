@@ -23,8 +23,8 @@
 use std::{net::TcpListener, path::PathBuf};
 
 use tauri::{
-    webview::WebviewBuilder, App, AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl,
-    WindowEvent,
+    utils::config::Color, webview::WebviewBuilder, App, AppHandle, LogicalPosition, LogicalSize,
+    Manager, Theme, WebviewUrl, WindowEvent,
 };
 
 pub const WINDOW: &str = "main";
@@ -38,6 +38,8 @@ const SIDEBAR_RATIO: f64 = 0.25;
 const MIN_SIDEBAR: f64 = 320.0;
 /// Height of the profile bar along the bottom (logical px).
 const BAR_HEIGHT: f64 = 44.0;
+/// The app's own background, so nothing flashes white before a page has loaded.
+const BLACK: Color = Color(0, 0, 0, 255);
 
 /// Ask the OS for a free loopback port for the browser webview's DevTools endpoint.
 pub fn pick_free_port() -> std::io::Result<u16> {
@@ -74,6 +76,8 @@ pub fn build(app: &App, cdp_port: u16) -> tauri::Result<()> {
         .inner_size(1440.0, 900.0)
         .min_inner_size(960.0, 600.0)
         .center()
+        .theme(Some(Theme::Dark))
+        .background_color(BLACK)
         .build()?;
 
     let scale = window.scale_factor()?;
@@ -100,7 +104,9 @@ pub fn build(app: &App, cdp_port: u16) -> tauri::Result<()> {
 
     // Right: the observability surface (chat + action log). Default profile, no
     // debugging port.
-    let panel = WebviewBuilder::new(PANEL, WebviewUrl::App("index.html".into())).auto_resize();
+    let panel = WebviewBuilder::new(PANEL, WebviewUrl::App("index.html".into()))
+        .background_color(BLACK)
+        .auto_resize();
     window.add_child(
         panel,
         LogicalPosition::new(browser_w, 0.0),
@@ -109,7 +115,7 @@ pub fn build(app: &App, cdp_port: u16) -> tauri::Result<()> {
 
     // Bottom: the profile bar. No auto_resize, which would scale its height; the
     // resize handler below places it. Same profile and rules as the panel.
-    let bar = WebviewBuilder::new(BAR, WebviewUrl::App("bar.html".into()));
+    let bar = WebviewBuilder::new(BAR, WebviewUrl::App("bar.html".into())).background_color(BLACK);
     window.add_child(
         bar,
         LogicalPosition::new(0.0, content_h),

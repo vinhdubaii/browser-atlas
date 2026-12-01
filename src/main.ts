@@ -116,8 +116,8 @@ const PROVIDER_NAME: Record<string, string> = { anthropic: "Anthropic", openai: 
 const DEFAULT_MODEL: Record<string, string> = { anthropic: "claude-sonnet-5-5", openai: "", gemini: "" };
 const MODEL_HINT: Record<string, string> = {
   anthropic: "claude-sonnet-5-5",
-  openai: "required: a tool-calling model id from your OpenAI account",
-  gemini: "required: a function-calling model id from Google AI Studio",
+  openai: "required: tool-calling model id",
+  gemini: "required: function-calling model id",
 };
 
 let profiles: Snapshot | null = null;
@@ -178,22 +178,22 @@ function apiRow(profileId: string, api: Api, index: number, total: number): HTML
 
   if (removing === api.id) {
     actions.append(
-      iconButton("Remove", `Remove ${n} and its saved key`, () => {
+      iconButton("Yes, remove", `Remove ${n} and its saved key`, () => {
         removing = null;
         void changeApi("delete_api", args);
       }, "btn danger small"),
       iconButton("Keep", `Keep ${n}`, () => { removing = null; renderProfile(); }, "btn ghost small"),
     );
   } else {
-    const up = iconButton("↑", `Move ${n} up`, () => void changeApi("move_api", { ...args, offset: -1 }));
-    const down = iconButton("↓", `Move ${n} down`, () => void changeApi("move_api", { ...args, offset: 1 }));
+    const up = iconButton("up", `Move ${n} up`, () => void changeApi("move_api", { ...args, offset: -1 }));
+    const down = iconButton("down", `Move ${n} down`, () => void changeApi("move_api", { ...args, offset: 1 }));
     up.disabled = index === 0;
     down.disabled = index === total - 1;
     actions.append(
       up,
       down,
-      iconButton("✎", `Edit ${n}`, () => openEditor(api)),
-      iconButton("×", `Remove ${n}`, () => { removing = api.id; closeEditor(); renderProfile(); }),
+      iconButton("edit", `Edit ${n}`, () => openEditor(api)),
+      iconButton("remove", `Remove ${n}`, () => { removing = api.id; closeEditor(); renderProfile(); }),
     );
   }
   li.append(span("api-rank", String(index + 1)), text, actions);
@@ -251,7 +251,7 @@ function updateHints(): void {
   modelEl.placeholder = MODEL_HINT[providerEl.value] ?? "";
   apiKeyEl.required = !canKeepKey();
   apiKeyEl.placeholder = canKeepKey()
-    ? `Leave empty to keep the saved key${editedApi?.keyHint ? ` ••••${editedApi.keyHint}` : ""}`
+    ? `Leave empty to keep ${editedApi?.keyHint ? `••••${editedApi.keyHint}` : "the saved key"}`
     : editedApi ? "Enter the key again" : "";
 }
 
