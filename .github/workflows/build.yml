@@ -55,6 +55,35 @@ jobs:
         continue-on-error: true
         run: node agent/test/run.mjs
 
+      # While bundling, Tauri downloads this NSIS plugin once and fails the whole build
+      # if what arrives is wrong. Fetch it here with retries, into the cache the bundler
+      # looks in first. Version and hash are those of @tauri-apps/cli 2.13.0; after a CLI
+      # upgrade that needs another version, the bundler downloads it itself as before.
+      - name: Fetch NSIS plugin (with retries)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip"
+          $expected = "83AEDE92017AC290A7F2BD606B01950CAB2C0E88093D5F2DC9D2AE83BD94DB96"
+          $zip = Join-Path $env:RUNNER_TEMP "nsis_tauri_utils.zip"
+          $cache = Join-Path $env:LOCALAPPDATA "tauri/NSIS-plugins/nsis_tauri_utils-0.6.1"
+          foreach ($try in 1..5) {
+            try {
+              Invoke-WebRequest $url -OutFile $zip
+              $got = (Get-FileHash $zip -Algorithm SHA256).Hash
+              if ($got -eq $expected) {
+                Expand-Archive $zip $cache -Force
+                Write-Host "Hash OK on attempt $try."
+                exit 0
+              }
+              Write-Host "Attempt ${try}: wrong hash $got ($((Get-Item $zip).Length) bytes)"
+            } catch {
+              Write-Host "Attempt ${try}: $($_.Exception.Message)"
+            }
+            if ($try -lt 5) { Start-Sleep -Seconds (10 * $try) }
+          }
+          Write-Host "::error::No download of nsis_tauri_utils matched the expected hash."
+          exit 1
+
       # `npm run tauri:release` does two things:
       #   1. stages ./staging = agent + its production node_modules + runtime/node.exe
       #   2. tauri build with tauri.release.conf.json, which ships ./staging as one
